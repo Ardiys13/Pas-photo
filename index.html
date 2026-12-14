@@ -37,19 +37,14 @@ $('remove').addEventListener('click',async()=>{const b=$('remove');if(!file.file
 $('make').addEventListener('click',async()=>{if(!subject)return;const b=$('make');b.disabled=true;b.textContent='⏳ Membuat pas foto...';showLoading('Sedang membuat pas foto','Mengatur ukuran, resolusi, dan warna background pilihan Anda.');try{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));draw();$('status').textContent='✓ Pas foto selesai dibuat dan siap diunduh.';$('result').scrollIntoView({behavior:'smooth',block:'nearest'})}catch(e){$('status').textContent='Gagal membuat foto: '+e.message}finally{hideLoading();b.disabled=false;b.textContent='✨ Buat Pas Foto'}});
 async function compressForAI(file){
   const bitmap=await createImageBitmap(file);
-  let scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+  const scale=Math.min(1,480/Math.max(bitmap.width,bitmap.height));
   const canvas=document.createElement('canvas'),g=canvas.getContext('2d');
-  let blob=null;
-  for(let attempt=0;attempt<7;attempt++){
-    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-    g.fillStyle='#ffffff';g.fillRect(0,0,canvas.width,canvas.height);
-    g.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.84-attempt*0.04));
-    if(blob&&blob.size<=1150000)break;
-    scale*=0.82;
-  }
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  g.fillStyle='#ffffff';g.fillRect(0,0,canvas.width,canvas.height);
+  g.drawImage(bitmap,0,0,canvas.width,canvas.height);
   bitmap.close();
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.88));
   if(!blob||blob.size>1150000)throw Error('Ukuran foto masih terlalu besar. Pilih foto lain.');
   return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});
 }
@@ -58,7 +53,7 @@ $('makeAI').addEventListener('click',async()=>{
   if(!source){$('status').textContent='Pilih foto sumber terlebih dahulu.';return}
   const button=$('makeAI');button.disabled=true;$('make').disabled=true;$('remove').disabled=true;
   button.textContent='⏳ AI sedang bekerja...';
-  showLoading('AI generatif sedang membuat pas foto','Mengirim foto sumber dan foto referensi ke GPT Image 2.5 Sunburst. Proses dapat memerlukan waktu.');
+  showLoading('AI generatif sedang membuat pas foto','Mengirim foto sumber dan foto referensi ke Cloudflare FLUX.2 Klein. Proses dapat memerlukan waktu.');
   try{
     const image=await compressForAI(source);
     const referenceImage=referenceFile.files&&referenceFile.files[0]?await compressForAI(referenceFile.files[0]):null;
