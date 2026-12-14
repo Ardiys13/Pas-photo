@@ -2,7 +2,7 @@ const MAX_IMAGE_BYTES = 1_150_000;
 
 function decodeImage(value, field) {
   if (typeof value !== "string") throw new Error(field + " tidak valid.");
-  const match = value.match(/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  const match = value.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!match) throw new Error(field + " harus berupa JPG, PNG, atau WEBP.");
   const bytes = Buffer.from(match[2], "base64");
   if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) {
