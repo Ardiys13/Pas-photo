@@ -13,45 +13,60 @@ function decodeImage(value, field) {
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Gunakan metode POST." });
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) return res.status(503).json({ error: "OPENAI_API_KEY belum dipasang di Vercel. Buka Project Settings > Environment Variables." });
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+  if (!accountId || !token) {
+    return res.status(503).json({
+      error: "Cloudflare belum dikonfigurasi. Pasang CLOUDFLARE_ACCOUNT_ID dan CLOUDFLARE_API_TOKEN di Vercel Environment Variables."
+    });
+  }
 
   try {
     const body = req.body || {};
     const source = decodeImage(body.image, "Foto sumber");
     const form = new FormData();
-    form.append("model", "gpt-image-2.5-sunburst");
-    form.append("prompt", String(body.prompt || "Edit foto menjadi pas foto studio profesional. Pertahankan identitas orang dalam foto sumber.").slice(0, 30000));
-    form.append("quality", "high");
-    form.append("output_format", "png");
-    form.append("background", "opaque");
-    const allowedSizes = ["1024x1536", "1536x1024", "1024x1024"];
-    form.append("size", allowedSizes.includes(body.size) ? body.size : "1024x1536");
-    form.append("image[]", new Blob([source.bytes], { type: source.mime }), "foto-sumber." + source.ext);
+    form.append("prompt", String(body.prompt || "Create a professional studio passport portrait. Keep the same person and identity from input_image_0.").slice(0, 12000));
+    form.append("input_image_0", new Blob([source.bytes], { type: source.mime }), "foto-sumber." + source.ext);
 
     if (body.referenceImage) {
       const reference = decodeImage(body.referenceImage, "Foto referensi");
-      form.append("image[]", new Blob([reference.bytes], { type: reference.mime }), "foto-referensi." + reference.ext);
+      form.append("input_image_1", new Blob([reference.bytes], { type: reference.mime }), "foto-referensi." + reference.ext);
     }
+    form.append("width", "768");
+    form.append("height", "1024");
+    form.append("guidance", "4");
 
-    const response = await fetch("https://api.openai.com/v1/images/edits", {
+    const endpoint = "https://api.cloudflare.com/client/v4/accounts/" +
+      encodeURIComponent(accountId) + "/ai/run/@cf/black-forest-labs/flux-2-klein-9b";
+    const response = await fetch(endpoint, {
       method: "POST",
-      headers: { Authorization: "Bearer " + key },
+      headers: { Authorization: "Bearer " + token },
       body: form
     });
-    const result = await response.json();
 
-    if (!response.ok) {
-      const message = result && result.error && result.error.message ? result.error.message : "Permintaan AI gagal.";
-      return res.status(response.status >= 500 ? 502 : response.status).json({ error: message });
+    const contentType = response.headers.get("content-type") || "";
+    let imageBytes;
+    if (contentType.includes("application/json")) {
+      const result = await response.json();
+      if (!response.ok || result.success === false) {
+        const message = result.errors?.map(e => e.message).filter(Boolean).join("; ") ||
+          result.error || "Cloudflare AI gagal memproses foto.";
+        return res.status(response.status >= 500 ? 502 : response.status).json({ error: message });
+      }
+      const encoded = result.result?.image;
+      if (!encoded) return res.status(502).json({ error: "Cloudflare tidak mengembalikan gambar." });
+      imageBytes = Buffer.from(encoded, "base64");
+    } else {
+      if (!response.ok) {
+        const message = await response.text();
+        return res.status(response.status >= 500 ? 502 : response.status).json({ error: message || "Cloudflare AI gagal." });
+      }
+      imageBytes = Buffer.from(await response.arrayBuffer());
     }
-    const image = result && result.data && result.data[0] && result.data[0].b64_json;
-    if (!image) return res.status(502).json({ error: "AI tidak mengembalikan gambar." });
 
     return res.status(200).json({
-      image: "data:image/png;base64," + image,
-      model: result.model || "gpt-image-2.5-sunburst",
-      revisedPrompt: result.data[0].revised_prompt || null
+      image: "data:image/png;base64," + imageBytes.toString("base64"),
+      model: "@cf/black-forest-labs/flux-2-klein-9b"
     });
   } catch (error) {
     return res.status(400).json({ error: error.message || "Terjadi kesalahan saat memproses foto." });
