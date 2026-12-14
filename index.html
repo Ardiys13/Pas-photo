@@ -58,12 +58,12 @@ $('makeAI').addEventListener('click',async()=>{
   if(!source){$('status').textContent='Pilih foto sumber terlebih dahulu.';return}
   const button=$('makeAI');button.disabled=true;$('make').disabled=true;$('remove').disabled=true;
   button.textContent='⏳ AI sedang bekerja...';
-  showLoading('AI generatif sedang membuat pas foto','Mengirim foto sumber dan foto referensi. Proses dapat memerlukan waktu.');
+  showLoading('AI generatif sedang membuat pas foto','Mengirim foto sumber dan foto referensi ke GPT Image 2.5 Sunburst. Proses dapat memerlukan waktu.');
   try{
     const image=await compressForAI(source);
     const referenceImage=referenceFile.files&&referenceFile.files[0]?await compressForAI(referenceFile.files[0]):null;
     const fullPrompt=prompt()+'\n\nPENTING UNTUK DUA GAMBAR INPUT: GAMBAR PERTAMA adalah satu-satunya sumber identitas orang. Pertahankan orang yang sama, wajah yang sama, warna kulit alami, gaya rambut, pakaian, emblem, dan detail aslinya. GAMBAR KEDUA (jika ada) hanya referensi pencahayaan, warna, kualitas kamera, kontras, dan gaya foto studio; jangan mengambil wajah atau identitas dari gambar kedua. Jangan mengganti orang atau pakaian. Jangan memotong bagian tubuh yang terlihat pada foto sumber. Jangan menciptakan bagian tubuh yang tidak ada di sumber. Hasil berupa foto realistis, bukan ilustrasi.';
-    const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image,referenceImage,prompt:fullPrompt})});
+    const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image,referenceImage,prompt:fullPrompt,size:({ '2x3':'1024x1536','3x4':'1024x1536','4x6':'1024x1536' })[$('size').value]||'1024x1536'})});
     const data=await response.json();
     if(!response.ok)throw Error(data.error||'Server AI gagal memproses foto.');
     const generated=new Image();
