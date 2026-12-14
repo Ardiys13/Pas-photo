@@ -22,9 +22,9 @@
 <div class="field studio-control"><div class="studio-row"><label for="studio" style="margin:0">Pencahayaan studio</label><b id="studioValue">75%</b></div><input id="studio" type="range" min="0" max="100" value="75"><p class="hint">Menaikkan exposure, mengangkat bayangan, dan meratakan cahaya. Atur agar wajah cerah tanpa membuat kemeja putih kehilangan detail.</p></div>
 <div class="field"><label for="referenceFile">Foto referensi gaya studio (opsional)</label><label class="upload" for="referenceFile">🖼️<br><b>Pilih foto referensi</b><p class="hint">Unggah contoh hasil studio untuk meniru pencahayaan, warna kulit, kontras, dan komposisi.</p></label><input id="referenceFile" type="file" accept="image/png,image/jpeg,image/webp"><div id="referencePreview" class="reference-preview" hidden><img id="referenceImg" alt="Pratinjau foto referensi"><button class="btn secondary" id="clearReference" type="button">Hapus referensi</button></div><p class="hint">Referensi dipakai sebagai panduan gaya di prompt AI. Aplikasi browser saat ini belum dapat menyalin tampilan referensi secara otomatis ke foto sumber.</p></div><label class="field"><input id="lock" type="checkbox" checked> Pertahankan identitas wajah (instruksi untuk AI generatif)</label>
 <div class="field"><label>Instruksi tambahan (opsional)</label><input id="extra" type="text" placeholder="Contoh: kemeja putih dan jas hitam"></div>
-<button class="btn secondary" id="remove" disabled>✂️ Hapus Background dengan AI</button><button class="btn primary" id="make" disabled>✨ Buat Pas Foto</button><button class="btn primary" id="makeAI" disabled>🤖 Buat dengan AI Generatif</button>
-<p class="hint">Tombol AI Generatif mengirim foto sumber dan foto referensi ke model gambar OpenAI untuk penyuntingan studio. Fitur ini memerlukan backend Vercel dan API key OpenAI yang disimpan sebagai environment variable. Jangan menaruh API key di kode browser atau GitHub.</p><p class="hint">Catatan akurasi: AI generatif berusaha mempertahankan wajah dari foto sumber, tetapi dapat mengubah detail kecil. Untuk dokumen resmi, bandingkan hasil dengan foto asli dan jangan gunakan jika wajah berubah.</p>
-<h3>Prompt AI studio profesional</h3><p class="hint">AI menerima foto sumber sebagai identitas utama dan foto referensi sebagai panduan gaya. Model akan mencoba mempertahankan wajah, pakaian, dan seluruh bagian tubuh yang terlihat pada foto sumber.</p><div class="prompt" id="prompt">Unggah foto untuk membuat prompt.</div><button class="btn secondary" id="copy" disabled>Salin prompt studio</button>
+<button class="btn secondary" id="remove" disabled>✂️ Hapus Background dengan AI</button><button class="btn primary" id="make" disabled>✨ Buat Pas Foto</button><button class="btn primary" id="makeAI" disabled>💬 Lanjutkan dengan ChatGPT</button>
+<p class="hint">ChatGPT digunakan langsung. Atur warna background dan kecerahan di sini, lalu tekan tombol untuk menyalin prompt dan mengunduh foto. Setelah ChatGPT terbuka, unggah foto yang diunduh dan tempel prompt. Foto referensi juga dapat diunduh terpisah jika dipilih.</p><p class="hint">Catatan akurasi: AI generatif berusaha mempertahankan wajah dari foto sumber, tetapi dapat mengubah detail kecil. Untuk dokumen resmi, bandingkan hasil dengan foto asli dan jangan gunakan jika wajah berubah.</p>
+<h3>Prompt untuk ChatGPT</h3><p class="hint">Prompt ini sudah mengikuti pilihan background, kecerahan, ukuran, dan instruksi tambahan Anda. Unggah foto sumber secara manual ke ChatGPT.</p><div class="prompt" id="prompt">Unggah foto untuk membuat prompt.</div><button class="btn secondary" id="copy" disabled>Salin prompt studio</button>
 </section></div></main>
 <script>
 const $=id=>document.getElementById(id),file=$('file'),canvas=$('canvas'),ctx=canvas.getContext('2d');let original=null,subject=null,cutoutUrl=null,referenceUrl=null,referenceName='',bg='#d90000';
@@ -48,29 +48,26 @@ async function compressForAI(file){
   if(!blob||blob.size>1150000)throw Error('Ukuran foto masih terlalu besar. Pilih foto lain.');
   return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});
 }
-$('makeAI').addEventListener('click',async()=>{
+$ ('makeAI').addEventListener('click',async()=>{
   const source=file.files&&file.files[0];
   if(!source){$('status').textContent='Pilih foto sumber terlebih dahulu.';return}
-  const button=$('makeAI');button.disabled=true;$('make').disabled=true;$('remove').disabled=true;
-  button.textContent='⏳ AI sedang bekerja...';
-  showLoading('AI generatif sedang membuat pas foto','Mengirim foto sumber dan foto referensi ke Cloudflare FLUX.2 Klein. Proses dapat memerlukan waktu.');
+  const chatWindow=window.open('https://chatgpt.com/','_blank');
+  const download=(blob,name)=>{
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  };
   try{
-    const image=await compressForAI(source);
-    const referenceImage=referenceFile.files&&referenceFile.files[0]?await compressForAI(referenceFile.files[0]):null;
-    const fullPrompt=prompt()+'\n\nPENTING UNTUK DUA GAMBAR INPUT: GAMBAR PERTAMA adalah satu-satunya sumber identitas orang. Pertahankan orang yang sama, wajah yang sama, warna kulit alami, gaya rambut, pakaian, emblem, dan detail aslinya. GAMBAR KEDUA (jika ada) hanya referensi pencahayaan, warna, kualitas kamera, kontras, dan gaya foto studio; jangan mengambil wajah atau identitas dari gambar kedua. Jangan mengganti orang atau pakaian. Jangan memotong bagian tubuh yang terlihat pada foto sumber. Jangan menciptakan bagian tubuh yang tidak ada di sumber. Hasil berupa foto realistis, bukan ilustrasi.';
-    const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image,referenceImage,prompt:fullPrompt,size:({ '2x3':'1024x1536','3x4':'1024x1536','4x6':'1024x1536' })[$('size').value]||'1024x1536'})});
-    const data=await response.json();
-    if(!response.ok)throw Error(data.error||'Server AI gagal memproses foto.');
-    const generated=new Image();
-    await new Promise((resolve,reject)=>{generated.onload=resolve;generated.onerror=()=>reject(Error('Gambar hasil AI tidak dapat dibuka.'));generated.src=data.image});
-    subject=generated;
-    draw();
-    $('status').textContent='✓ Foto berhasil dibuat oleh AI generatif ('+(data.model||'OpenAI')+'). Periksa wajah dan detail sebelum mengunduh.';
-    $('result').scrollIntoView({behavior:'smooth',block:'nearest'});
+    const promptText=prompt()+'\\n\\nINSTRUKSI PENTING: Gunakan foto yang saya unggah sebagai satu-satunya sumber identitas. Pertahankan orang yang sama dan jangan mengganti wajah. Terapkan hanya pengaturan visual yang diminta. Jika ada foto referensi kedua, gunakan hanya untuk gaya pencahayaan dan jangan menyalin identitas orangnya.';
+    await navigator.clipboard.writeText(promptText);
+    download(source, 'foto-sumber-pasfoto.'+(source.name.split('.').pop()||'jpg'));
+    const ref=referenceFile.files&&referenceFile.files[0];
+    if(ref)download(ref,'foto-referensi-gaya.'+(ref.name.split('.').pop()||'jpg'));
+    $('status').textContent='Prompt sudah disalin dan foto diunduh. Di ChatGPT, unggah foto sumber (dan referensi bila ada), lalu tempel prompt.';
+    if(!chatWindow) $('status').textContent+=' Jika ChatGPT tidak terbuka, buka chatgpt.com secara manual.';
   }catch(error){
-    $('status').textContent='Gagal membuat foto AI: '+error.message;
-  }finally{
-    hideLoading();button.disabled=!file.files[0];$('make').disabled=!subject;$('remove').disabled=!file.files[0];button.textContent='🤖 Buat dengan AI Generatif';
+    $('status').textContent='Gagal menyalin prompt otomatis. Tekan Salin prompt studio, unduh foto, lalu buka ChatGPT. '+error.message;
+    if(chatWindow)chatWindow.focus();
   }
 });
 const referenceFile=$('referenceFile');referenceFile.addEventListener('change',()=>{const f=referenceFile.files&&referenceFile.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)){ $('status').textContent='Format foto referensi harus JPG, PNG, atau WEBP.';referenceFile.value='';return;}if(referenceUrl)URL.revokeObjectURL(referenceUrl);referenceUrl=URL.createObjectURL(f);referenceName=f.name;$('referenceImg').src=referenceUrl;$('referencePreview').hidden=false;prompt();$('status').textContent='Foto referensi siap. Panduan gaya visual ditambahkan ke prompt AI.';});$('clearReference').addEventListener('click',()=>{if(referenceUrl)URL.revokeObjectURL(referenceUrl);referenceUrl=null;referenceName='';referenceFile.value='';$('referenceImg').removeAttribute('src');$('referencePreview').hidden=true;prompt();$('status').textContent='Foto referensi dihapus.';});
